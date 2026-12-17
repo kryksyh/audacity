@@ -73,21 +73,20 @@ fi
 export PATH="$BUILD_TOOLS/linuxdeploy:$PATH"
 linuxdeploy --list-plugins
 
-if [[ ! -d $BUILD_TOOLS/appimageupdatetool ]]; then
-  mkdir $BUILD_TOOLS/appimageupdatetool
-  cd $BUILD_TOOLS/appimageupdatetool
-  install_appimage_tool appimageupdatetool
-  cd $ORIGIN_DIR
-fi
 if [[ "${UPDATE_INFORMATION}" ]]; then
-  export PATH="$BUILD_TOOLS/appimageupdatetool:$PATH"
-  appimageupdatetool --version
+  updater_dir="appimageupdatetool-${PACKARCH}.AppDir"
+  if [[ ! -f "$BUILD_TOOLS/appimageupdatetool/${updater_dir}/AppRun" ]]; then
+    mkdir -p "$BUILD_TOOLS/appimageupdatetool"
+    cd "$BUILD_TOOLS/appimageupdatetool" || exit 1
+    install_appimage_tool appimageupdatetool
+    cd "$ORIGIN_DIR" || exit 1
+  fi
 fi
 
 ##########################################################################
 # BUNDLE DEPENDENCIES INTO APPDIR
 ##########################################################################
-cd "$(dirname "${INSTALL_DIR}")"
+cd "$(dirname "${INSTALL_DIR}")" || exit 1
 appdir="$(basename "${INSTALL_DIR}")" # directory that will become the AppImage
 
 # Prevent linuxdeploy setting RUNPATH in binaries that shouldn't have it
@@ -217,19 +216,6 @@ fallback_libraries=(
   libOpenGL.so.0 # https://bugreports.qt.io/browse/QTBUG-89754
 )
 
-# PREVIOUSLY EXTRACTED APPIMAGES
-# These include their own dependencies. We bundle them uncompressed to avoid
-# creating a double layer of compression (AppImage inside AppImage).
-if [[ "${UPDATE_INFORMATION}" ]]; then
-extracted_appimages=(
-  appimageupdatetool
-)
-else
-extracted_appimages=(
-  # none
-)
-fi
-
 for file in "${unwanted_files[@]}"; do
   rm -rf "${appdir}/${file}"
 done
@@ -248,22 +234,27 @@ for fb_lib in "${fallback_libraries[@]}"; do
   fallback_library "${fb_lib}"
 done
 
-for name in "${extracted_appimages[@]}"; do
-  extracted_appdir_path="$(dirname "$(which "${name}")")/${name}-${PACKARCH}.AppDir"
-  if [[ ! -f "${extracted_appdir_path}/AppRun" ]]; then
-    echo "$0: Warning: Unable to find AppImage for '${name}'. Will not bundle." >&2
-    continue
-  fi
-  extracted_appdir_name="$(basename "${extracted_appdir_path}")"
-  cp -r "${extracted_appdir_path}" "${appdir}/"
-  cat >"${appdir}/bin/${name}" <<EOF
+if [[ "${UPDATE_INFORMATION}" ]]; then
+  # The full AppDir also contains development files and libraries for other tools.
+  updater_dest="${PWD}/${appdir}/${updater_dir}"
+  rm -rf "${updater_dest}" || exit 1
+  mkdir -p "${updater_dest}" || exit 1
+  (
+    cd "$BUILD_TOOLS/appimageupdatetool/${updater_dir}" || exit 1
+    cp -a --parents AppRun AppRun.wrapped apprun-hooks checkrt usr/share/doc \
+      usr/bin/appimageupdatetool usr/lib/libappimageupdate.so \
+      usr/lib/libssl.so.1.1 usr/lib/libcrypto.so.1.1 \
+      usr/lib/libgcrypt.so.20 usr/lib/libgpgme.so.11 usr/lib/libassuan.so.0 \
+      "${updater_dest}/"
+  ) || exit 1
+  cat >"${appdir}/bin/appimageupdatetool" <<EOF
 #!/bin/sh
 unset APPDIR APPIMAGE # clear outer values before running inner AppImage
 HERE="\$(dirname "\$(readlink -f "\$0")")"
-exec "\${HERE}/../${extracted_appdir_name}/AppRun" "\$@"
+exec "\${HERE}/../${updater_dir}/AppRun" "\$@"
 EOF
-  chmod +x "${appdir}/bin/${name}"
-done
+  chmod +x "${appdir}/bin/appimageupdatetool"
+fi
 
 # METHOD OF LAST RESORT
 # Special treatment for some dependencies when all other methods fail
@@ -328,6 +319,7 @@ created_files=(
   )
 
 if [[ "${UPDATE_INFORMATION}" ]]; then
+  "${appdir}/bin/appimageupdatetool" --version || exit 1
   appimagetool_args+=( # append to array
     --updateinformation "${UPDATE_INFORMATION}"
     )
@@ -343,6 +335,6 @@ EOF
 fi
 
 # create AppImage
-appimagetool "${appimagetool_args[@]}" "${appdir}" "${appimage}"
+appimagetool "${appimagetool_args[@]}" "${appdir}" "${appimage}" || exit 1
 
 echo "Making AppImage finished"

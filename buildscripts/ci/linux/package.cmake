@@ -53,10 +53,13 @@ if(PACKTYPE STREQUAL "appimage")
     require_tool(appimagetool)
     require_tool(linuxdeploy)
     require_tool(linuxdeploy-plugin-qt)
-    require_tool(appimageupdatetool)
+    if (DEFINED ENV{UPDATE_INFORMATION})
+        require_tool(appimageupdatetool)
+    endif()
 
     execute_process(
         COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/make_appimage.sh "${INSTALL_DIR}" "${ARTIFACT_NAME}" "${PACKARCH}" "${BUILD_TOOLS}/environment.sh"
+        COMMAND_ERROR_IS_FATAL ANY
     )
 
     execute_process(
