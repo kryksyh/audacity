@@ -78,6 +78,10 @@ macro(do_build build_type build_dir)
         -DMUSE_MODULE_AUDIOPLUGINS_CRASHREPORT_URL=${AUDIOPLUGINS_CRASHREPORT_URL}
     )
 
+    if(DEFINED ENV{GITHUB_ACTIONS})
+        list(APPEND CONFIGURE_ARGS -DMUSE_COMPILE_USE_CCACHE=OFF)
+    endif()
+
     # Only pass the flag when set: an empty -D value would leave the app's option() at
     # an empty (false) value instead of its default.
     if (NOT "${BUILD_USE_UNITY}" STREQUAL "")

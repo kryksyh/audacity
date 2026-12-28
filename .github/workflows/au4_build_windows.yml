@@ -175,18 +175,6 @@ jobs:
         echo "SENTRY_PLUGIN_VALIDATION_URL=$SENTRY_PLUGIN_VALIDATION_URL" >> $GITHUB_ENV
         echo "SENTRY_PLUGIN_VALIDATION_URL: $SENTRY_PLUGIN_VALIDATION_URL"
 
-    - name: Restore ccache files
-      id: restore-ccache
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ github.workspace }}/.ccache
-        key: ${{runner.os}}-${{runner.arch}}-ccache-
-        restore-keys: ${{runner.os}}-${{runner.arch}}-ccache-
-    - name: Setup ccache
-      run: |
-        choco install -y ccache
-        bash ./muse/buildscripts/ci/tools/setup_ccache_config.sh
-
     - name: Install WiX 3 (WoA)
       if: matrix.runner == 'windows-11-arm' && env.DO_BUILD == 'true'
       shell: pwsh
@@ -238,10 +226,6 @@ jobs:
         source /c/build_tools/environment.sh
         cmake -DCRASH_REPORT_URL=$C_URL -DAUDIOPLUGINS_CRASHREPORT_URL=$C_URL_PV -P ${CI_DIR}/windows/ci_build.cmake
 
-    - name: Show ccache stats
-      run: |
-        ccache -sv
-
     - name: Upload build for self-test
       if: env.DO_BUILD == 'true'
       uses: actions/upload-artifact@v7
@@ -284,20 +268,6 @@ jobs:
       with:
         name: ${{ env.UPLOAD_ARTIFACT_NAME }}
         path: ./build.artifacts/
-
-    - name: Prepare ccache files for saving
-      id: prepare-save-ccache
-      if: always()
-      shell: bash
-      run: |
-        ccache --recompress 10
-        echo "CCACHE_TIMESTAMP=$(date -u +"%F-%T")" | tee -a $GITHUB_OUTPUT
-    - name: Save ccache files
-      if: always()
-      uses: actions/cache/save@v6
-      with:
-        key: ${{ steps.restore-ccache.outputs.cache-primary-key }}${{ steps.prepare-save-ccache.outputs.CCACHE_TIMESTAMP }}
-        path: ${{ github.workspace }}/.ccache
 
   plugin-registration-self-test:
     needs: au4_build_windows

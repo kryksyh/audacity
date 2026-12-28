@@ -167,18 +167,6 @@ jobs:
         echo "SENTRY_PLUGIN_VALIDATION_URL=$SENTRY_PLUGIN_VALIDATION_URL" >> $GITHUB_ENV
         echo "SENTRY_PLUGIN_VALIDATION_URL: $SENTRY_PLUGIN_VALIDATION_URL"
 
-    - name: Restore ccache files
-      id: restore-ccache
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ github.workspace }}/.ccache
-        key: ${{runner.os}}-${{runner.arch}}-ccache-
-        restore-keys: ${{runner.os}}-${{runner.arch}}-ccache-
-    - name: Setup ccache
-      run: |
-        sudo apt-get update && sudo apt-get install -y ccache
-        bash ./muse/buildscripts/ci/tools/setup_ccache_config.sh
-
     - name: Register gcc problem matcher
       run: echo "::add-matcher::.github/problem_matchers/gcc.json"
 
@@ -204,10 +192,6 @@ jobs:
         C_URL_PV=${SENTRY_PLUGIN_VALIDATION_URL}; if [ -z "$C_URL_PV" ]; then C_URL_PV="''"; fi
         source $HOME/build_tools/environment.sh
         cmake -DCRASH_REPORT_URL=$C_URL -DAUDIOPLUGINS_CRASHREPORT_URL=$C_URL_PV -P ${CI_DIR}/linux/ci_build.cmake
-
-    - name: Show ccache stats
-      run: |
-        ccache -sv
 
     - name: Check bundled deps are self-contained
       if: env.DO_BUILD == 'true'
@@ -251,19 +235,6 @@ jobs:
       with:
         name: ${{ env.UPLOAD_ARTIFACT_NAME }}
         path: ./build.artifacts/
-
-    - name: Prepare ccache files for saving
-      id: prepare-save-ccache
-      if: always()
-      run: |
-        ccache --recompress 10
-        echo "CCACHE_TIMESTAMP=$(date -u +"%F-%T")" | tee -a $GITHUB_OUTPUT
-    - name: Save ccache files
-      if: always()
-      uses: actions/cache/save@v6
-      with:
-        key: ${{ steps.restore-ccache.outputs.cache-primary-key }}${{ steps.prepare-save-ccache.outputs.CCACHE_TIMESTAMP }}
-        path: ${{ github.workspace }}/.ccache
 
   plugin-registration-self-test:
     needs: au4_build_linux
