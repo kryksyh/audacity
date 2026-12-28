@@ -80,6 +80,9 @@ macro(do_build build_type build_dir)
 
     if(DEFINED ENV{GITHUB_ACTIONS})
         list(APPEND CONFIGURE_ARGS -DMUSE_COMPILE_USE_CCACHE=OFF)
+        if ("$ENV{USE_PREBUILT_MUSE}" STREQUAL "true")
+            list(APPEND CONFIGURE_ARGS -DAU4_USE_PREBUILT_MUSE=ON)
+        endif()
     endif()
 
     # Only pass the flag when set: an empty -D value would leave the app's option() at

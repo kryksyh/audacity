@@ -209,7 +209,11 @@ if (MUSE_ENABLE_UNIT_TESTS)
     message(STATUS "Enabled testing")
 endif()
 
-add_subdirectory(${MUSE_FRAMEWORK_SRC_PATH})
+if (AU4_USE_PREBUILT_MUSE)
+    include(${CMAKE_CURRENT_LIST_DIR}/buildscripts/ci/common/ImportMuse.cmake)
+else()
+    add_subdirectory(${MUSE_FRAMEWORK_SRC_PATH})
+endif()
 add_subdirectory(src)
 add_subdirectory(share)
 

@@ -53,6 +53,7 @@ concurrency:
 
 env:
   CI_DIR: buildscripts/ci
+  USE_PREBUILT_MUSE: ${{ github.repository == 'kryksyh/audacity' && github.event_name == 'workflow_dispatch' && inputs.build_mode == 'devel' && !inputs.sentry_project && !inputs.framework_ref }}
 
 jobs:
   au4_build_windows:
@@ -70,7 +71,12 @@ jobs:
         repository: ${{ inputs.app_repo || github.repository }}
         ref: ${{ inputs.app_ref || github.ref }}
         fetch-depth: 3
-        submodules: recursive
+        submodules: ${{ env.USE_PREBUILT_MUSE == 'true' && 'false' || 'recursive' }}
+
+    - name: Download prebuilt Muse
+      if: env.USE_PREBUILT_MUSE == 'true'
+      shell: bash
+      run: bash buildscripts/ci/common/download_muse.sh windows-${{ matrix.arch }}
 
     - name: Override muse_framework
       if: inputs.framework_ref != '' || github.event_name == 'schedule'
