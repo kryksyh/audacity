@@ -54,19 +54,22 @@ concurrency:
 
 env:
   CI_DIR: buildscripts/ci
-  USE_PREBUILT_MUSE: ${{ github.repository == 'kryksyh/audacity' && github.event_name == 'workflow_dispatch' && inputs.build_mode == 'devel' && !inputs.sentry_project && !inputs.framework_ref }}
   DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
 
 jobs:
   au4_build_macos:
+    if: github.repository == 'kryksyh/audacity' && github.event_name == 'workflow_dispatch' && inputs.build_mode == 'devel' && !inputs.sentry_project && !inputs.framework_ref
+    env:
+      USE_PREBUILT_MUSE: ${{ matrix.muse == 'prebuilt' }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [arm64, universal]
+        muse: [prebuilt, source]
         include:
           - { arch: universal, osx_arch: 'x86_64;arm64' }
           - { arch: arm64,     osx_arch: arm64 }
-          - { arch: x86_64,    osx_arch: x86_64 }
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
     - name: Clone repository
       uses: actions/checkout@v7
@@ -118,7 +121,7 @@ jobs:
 
         cmake -DEVENT=${{ github.event_name }} \
               -DBUILD_MODE=${BUILD_MODE} \
-              -DARTIFACT_INFO="Mac_${{ matrix.arch }}${ADD_INFO}" \
+              -DARTIFACT_INFO="Mac_${{ matrix.arch }}_${{ matrix.muse }}${ADD_INFO}" \
               -P ${CI_DIR}/common/ci_configure.cmake
 
         # build_mode is only set when the workflow is run manually or called by another workflow.
@@ -218,7 +221,7 @@ jobs:
       if: env.DO_BUILD == 'true'
       uses: actions/upload-artifact@v7
       with:
-        name: selftest-build-macos-${{ matrix.arch }}
+        name: selftest-build-macos-${{ matrix.arch }}-${{ matrix.muse }}
         path: ./build.install/
         retention-days: 1
 
@@ -276,11 +279,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: universal }
-          - { arch: arm64 }
-          - { arch: x86_64 }
-    runs-on: macos-26
+        arch: [arm64, universal]
+        muse: [prebuilt, source]
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-26' || 'macos-15-intel' }}
     steps:
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
@@ -295,7 +296,7 @@ jobs:
     - name: Download build artifact
       uses: actions/download-artifact@v8
       with:
-        name: selftest-build-macos-${{ matrix.arch }}
+        name: selftest-build-macos-${{ matrix.arch }}-${{ matrix.muse }}
         path: ./build.install
 
     - name: Run plugin registration app self-test
@@ -308,4 +309,4 @@ jobs:
       uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118 # v6.0.0
       with:
         failOnError: false
-        name: selftest-build-macos-${{ matrix.arch }}
+        name: selftest-build-macos-${{ matrix.arch }}-${{ matrix.muse }}
