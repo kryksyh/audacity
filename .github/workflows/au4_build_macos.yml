@@ -101,9 +101,17 @@ jobs:
             -P buildscripts/ci/macos/ci_build.cmake > build.log 2>&1
           grep -q 'Using prebuilt Muse' build.log
           grep -q '^MUSE_COMPILE_USE_CCACHE:BOOL=OFF$' build.release/CMakeCache.txt
-          binary=build.install/audacity.app/Contents/MacOS/audacity
-          lipo -verify_arch ${OSX_ARCHITECTURES//;/ } "$binary"
+
+      - name: Verify architecture and ad hoc sign the local app
+        run: |
+          app=build.install/audacity.app
+          binary="$app/Contents/MacOS/audacity"
+          IFS=';' read -ra archs <<< "$OSX_ARCHITECTURES"
+          lipo "$binary" -verify_arch "${archs[@]}"
           lipo -archs "$binary"
+          # Installation prunes Qt resources after macdeployqt signs the app.
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
 
   au4_build_macos:
     if: ${{ !inputs.macbook_target || inputs.macbook_target == 'hosted' }}
