@@ -16,7 +16,7 @@ on:
         options: [hosted, arm64, universal]
         default: hosted
       macbook_ccache:
-        description: 'Reuse the local Mac runner compiler cache'
+        description: 'Reuse ccache on the Mac runner and the Qt runtime on ARM64'
         type: boolean
         default: false
       build_mode:
@@ -104,12 +104,18 @@ jobs:
           if [[ "$AU4_CI_CCACHE" == ON ]]; then
             test -n "$CCACHE_DIR"
             ccache --zero-stats
+            if [[ "$TARGET_ARCH" == arm64 ]]; then
+              export AU4_QT_RUNTIME_CACHE="${CCACHE_DIR}-qt-runtime"
+            fi
           fi
           cmake -DBUILD_MODE=devel -DBUILD_NUMBER="$(date -u +%y%j%H%M)" \
             -DBUILD_REVISION="$(git rev-parse --short=7 HEAD)" \
             -P buildscripts/ci/macos/ci_build.cmake > build.log 2>&1
           grep -q 'Using prebuilt Muse' build.log
           grep -q "^MUSE_COMPILE_USE_CCACHE:BOOL=$AU4_CI_CCACHE$" build.release/CMakeCache.txt
+          if [[ -n "${AU4_QT_RUNTIME_CACHE:-}" ]]; then
+            grep '^Qt runtime cache ' build.log
+          fi
           if [[ "$AU4_CI_CCACHE" == ON ]]; then
             grep -q 'Using compiler cache program .*/ccache via' build.log
             ccache --show-stats
@@ -126,6 +132,8 @@ jobs:
           # Installation prunes Qt resources after macdeployqt signs the app.
           codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
+          env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
+            "$binary" --plugin-registration-self-test >> build.log 2>&1
 
   au4_build_macos:
     if: ${{ !inputs.macbook_target || inputs.macbook_target == 'hosted' }}

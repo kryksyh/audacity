@@ -428,11 +428,20 @@ elseif(OS_IS_MAC)
             -qmldir=${PROJECT_SOURCE_DIR}/src
             -qmldir=${PROJECT_SOURCE_DIR}/muse/framework
     )
-    install(SCRIPT ${deploy_script})
-
-    install(SCRIPT
-        "${PROJECT_SOURCE_DIR}/buildscripts/packaging/prune_qt_runtime.cmake"
-    )
+    set(prune_script "${PROJECT_SOURCE_DIR}/buildscripts/packaging/prune_qt_runtime.cmake")
+    if(AU4_USE_PREBUILT_MUSE AND "$ENV{GITHUB_ACTIONS}" STREQUAL "true"
+       AND NOT "$ENV{AU4_QT_RUNTIME_CACHE}" STREQUAL "" AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+        install(CODE "
+            execute_process(
+                COMMAND python3 \"${PROJECT_SOURCE_DIR}/buildscripts/ci/macos/deploy_cached.py\"
+                    \"\${CMAKE_INSTALL_PREFIX}\" \"${deploy_script}\" \"${prune_script}\"
+                WORKING_DIRECTORY \"${PROJECT_SOURCE_DIR}\"
+                COMMAND_ERROR_IS_FATAL ANY
+            )")
+    else()
+        install(SCRIPT ${deploy_script})
+        install(SCRIPT ${prune_script})
+    endif()
 
 ###########################################
 # Wasm
