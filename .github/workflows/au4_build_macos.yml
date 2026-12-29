@@ -10,6 +10,11 @@ on:
   #   - cron: '0 5 */1 */1 *' # At 05:00 on every day-of-month for current release branch
   workflow_dispatch:
     inputs:
+      macbook_target:
+        description: 'Use a one-job Mac runner for this development build'
+        type: choice
+        options: [hosted, arm64, universal]
+        default: hosted
       build_mode:
         description: 'Build mode: devel, nightly, testing, stable'
         required: true
@@ -58,7 +63,50 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
 
 jobs:
+  macbook:
+    if: >-
+      github.repository == 'kryksyh/audacity' && github.ref == 'refs/heads/ci/macbook'
+      && github.event_name == 'workflow_dispatch' && github.actor == 'kryksyh'
+      && github.triggering_actor == 'kryksyh' && github.run_attempt == '1'
+      && inputs.build_mode == 'devel' && !inputs.sentry_project && !inputs.framework_ref
+      && (inputs.macbook_target == 'arm64' || inputs.macbook_target == 'universal')
+    runs-on: audacity-mac-${{ github.run_id }}
+    permissions: {}
+    timeout-minutes: 100
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+      TARGET_ARCH: ${{ inputs.macbook_target }}
+      OSX_ARCHITECTURES: ${{ inputs.macbook_target == 'universal' && 'x86_64;arm64' || 'arm64' }}
+    steps:
+      - name: Check out the approved commit
+        run: |
+          test "$(qmake -query QT_VERSION)" = 6.11.2
+          test "$(xcrun --show-sdk-version)" = 26.2
+          git init -q
+          git remote add origin https://github.com/kryksyh/audacity.git
+          git fetch --no-tags --depth 1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Download prebuilt Muse
+        run: |
+          bash buildscripts/ci/common/download_muse.sh "macos-$TARGET_ARCH"
+          # The hosted machine uses a versioned Xcode application path.
+          sed -i '' "s|/Applications/Xcode_26.2.app/Contents/Developer|$DEVELOPER_DIR|g" muse/prebuilt/MuseImport.cmake
+
+      - name: Build and install Audacity
+        run: |
+          cmake -DBUILD_MODE=devel -DBUILD_NUMBER="$(date -u +%y%j%H%M)" \
+            -DBUILD_REVISION="$(git rev-parse --short=7 HEAD)" \
+            -P buildscripts/ci/macos/ci_build.cmake > build.log 2>&1
+          grep -q 'Using prebuilt Muse' build.log
+          grep -q '^MUSE_COMPILE_USE_CCACHE:BOOL=OFF$' build.release/CMakeCache.txt
+          binary=build.install/audacity.app/Contents/MacOS/audacity
+          lipo -verify_arch ${OSX_ARCHITECTURES//;/ } "$binary"
+          lipo -archs "$binary"
+
   au4_build_macos:
+    if: ${{ !inputs.macbook_target || inputs.macbook_target == 'hosted' }}
     strategy:
       fail-fast: false
       matrix:
