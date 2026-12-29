@@ -15,6 +15,10 @@ on:
         type: choice
         options: [hosted, arm64, universal]
         default: hosted
+      macbook_ccache:
+        description: 'Reuse the local Mac runner compiler cache'
+        type: boolean
+        default: false
       build_mode:
         description: 'Build mode: devel, nightly, testing, stable'
         required: true
@@ -77,6 +81,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
       TARGET_ARCH: ${{ inputs.macbook_target }}
       OSX_ARCHITECTURES: ${{ inputs.macbook_target == 'universal' && 'x86_64;arm64' || 'arm64' }}
+      AU4_CI_CCACHE: ${{ inputs.macbook_ccache && 'ON' || 'OFF' }}
     steps:
       - name: Check out the approved commit
         run: |
@@ -96,11 +101,20 @@ jobs:
 
       - name: Build and install Audacity
         run: |
+          if [[ "$AU4_CI_CCACHE" == ON ]]; then
+            test -n "$CCACHE_DIR"
+            ccache --zero-stats
+          fi
           cmake -DBUILD_MODE=devel -DBUILD_NUMBER="$(date -u +%y%j%H%M)" \
             -DBUILD_REVISION="$(git rev-parse --short=7 HEAD)" \
             -P buildscripts/ci/macos/ci_build.cmake > build.log 2>&1
           grep -q 'Using prebuilt Muse' build.log
-          grep -q '^MUSE_COMPILE_USE_CCACHE:BOOL=OFF$' build.release/CMakeCache.txt
+          grep -q "^MUSE_COMPILE_USE_CCACHE:BOOL=$AU4_CI_CCACHE$" build.release/CMakeCache.txt
+          if [[ "$AU4_CI_CCACHE" == ON ]]; then
+            grep -q 'Using compiler cache program .*/ccache via' build.log
+            ccache --show-stats
+            ccache --print-stats > ccache-stats.txt
+          fi
 
       - name: Verify architecture and ad hoc sign the local app
         run: |
